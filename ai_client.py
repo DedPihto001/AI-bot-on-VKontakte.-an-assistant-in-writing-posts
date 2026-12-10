@@ -5,9 +5,13 @@ ProxyAPI — это прокси-сервер ко множеству модел
 запрос к выбранной модели и списывает стоимость с баланса ключа.
 """
 
+import logging
+
 from openai import AsyncOpenAI
 
 import config
+
+logger = logging.getLogger("vk-bot.ai")
 
 
 class AIClient:
@@ -32,4 +36,5 @@ class AIClient:
         )
         text = response.choices[0].message.content or ""
         tokens = response.usage.total_tokens if response.usage else 0
+        logger.info("Запрос к %s: %s токенов", self.model, tokens)
         return text, tokens

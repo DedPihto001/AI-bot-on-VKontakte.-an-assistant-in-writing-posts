@@ -11,6 +11,7 @@
 """
 
 import json
+import logging
 
 from vkbottle import Bot
 from vkbottle.bot import Message
@@ -20,6 +21,12 @@ import keyboards
 import memory
 import modes
 from ai_client import AIClient
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
+logger = logging.getLogger("vk-bot")
 
 bot = Bot(token=config.VK_TOKEN)
 ai = AIClient()
@@ -106,6 +113,17 @@ async def stats_handler(message: Message) -> None:
 async def all_messages_handler(message: Message) -> None:
     text = message.text or ""
 
+    # --- Пустое сообщение: стикер, фото, голосовое без текста ---
+    if not text.strip():
+        if message.attachments:
+            await message.answer(
+                "Я пока умею работать только с текстом 🤖 "
+                "Напиши сообщение текстом — продолжим!"
+            )
+        else:
+            logger.info("Пустое сообщение от peer_id=%s — игнорируем", message.peer_id)
+        return
+
     # --- Команда записи долгосрочного факта: /fact ключ=значение ---
     fact = memory.parse_fact_command(text)
     if fact:
@@ -147,6 +165,7 @@ async def _answer_in_mode(message: Message, user_text: str) -> None:
         context = build_context(peer_id, user_text)
         answer, tokens = await ai.reply(context)
     except Exception as exc:  # сетевые ошибки / лимиты ProxyAPI
+        logger.exception("Ошибка запроса к LLM (peer_id=%s)", peer_id)
         await message.answer(f"Не смог получить ответ от модели 😔 ({exc}). Попробуй ещё раз.")
         return
 
@@ -169,7 +188,7 @@ async def _handle_vote(message: Message, vote: str) -> None:
         await _answer_in_mode(message, "Переформулируй свой предыдущий ответ подробнее и иначе.")
 
 
-def _parse_payload(payload) -> dict:
+def _parse_payload(payload: str | dict | None) -> dict:
     if not payload:
         return {}
     if isinstance(payload, str):
@@ -183,5 +202,5 @@ def _parse_payload(payload) -> dict:
 
 
 if __name__ == "__main__":
-    print(f"Бот запущен. Модель: {ai.model} (ProxyAPI). Память: {config.USERS_DIR}/")
+    logger.info("Бот запущен. Модель: %s (ProxyAPI). Память: %s/", ai.model, config.USERS_DIR)
     bot.run_forever()
